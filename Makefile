@@ -62,9 +62,7 @@ RUN     :=
 MODE_LD :=
 
 ifeq ($(MODE),debug)
-  OPTS ?= -g -O0 -ftrivial-auto-var-init=pattern
-else ifeq ($(MODE),asan)
-  OPTS ?= -g -O1 -fno-omit-frame-pointer -fsanitize=address,undefined,float-divide-by-zero,local-bounds -fno-sanitize-recover=all
+  OPTS ?= -g -O0 -ftrivial-auto-var-init=pattern -fno-omit-frame-pointer -fsanitize=address,undefined,float-divide-by-zero,local-bounds -fno-sanitize-recover=all
 else ifeq ($(MODE),release)
   OPTS ?= -O2 -DNDEBUG -fstack-protector-strong -D_FORTIFY_SOURCE=3 -fvisibility=hidden -fstack-clash-protection -fPIE -ftrivial-auto-var-init=zero
   MODE_LD := -pie -Wl,-z,relro,-z,now -Wl,-z,noexecstack -Wl,--as-needed
