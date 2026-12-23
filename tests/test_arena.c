@@ -149,3 +149,45 @@ UTEST(arena, poisoning) {
     EXPECT_TRUE(just_violated_asan());
     EXPECT_TRUE(__asan_region_is_poisoned(data_start + 128, 1));
 }
+
+UTEST(arena, aexpand) {
+    Arena *a = arena_make(512);
+    size_t want_offset = 0;
+    char *ptr1 = amalloc(a, 32);
+    memset(ptr1, 42, 32);
+    EXPECT_TRUE(__asan_region_is_poisoned(ptr1 + 32, 1));
+    want_offset += 32 + poison;
+    CHECK_OFFSET;
+    char *ptr2 = aexpand(a, ptr1, 32, 48);
+    EXPECT_EQ(ptr1, ptr2);
+    memset(ptr2 + 32, 24, 48 - 32);
+    EXPECT_FALSE(__asan_region_is_poisoned(ptr1 + 32, 1));
+    EXPECT_FALSE(__asan_region_is_poisoned(ptr1 + 47, 1));
+    EXPECT_TRUE(__asan_region_is_poisoned(ptr1 + 48, 1));
+    want_offset += 16;
+    CHECK_OFFSET;
+    EXPECT_EQ(ptr1, aexpand(a, ptr1, 48, 64));
+    EXPECT_EQ(ptr1, aexpand(a, ptr1, 64, 80));
+    EXPECT_EQ(ptr1, aexpand(a, ptr1, 80, 96));
+    want_offset += 48;
+    CHECK_OFFSET;
+    EXPECT_TRUE(__asan_region_is_poisoned(ptr1 + 96, 1));
+
+    EXPECT_NE(amalloc(a, 1), NULL);
+    want_offset += align_up(1) + poison;
+    CHECK_OFFSET;
+
+    char *ptr3 = aexpand(a, ptr1, 96, 128);
+    EXPECT_NE(ptr1, ptr3);
+    EXPECT_TRUE(__asan_region_is_poisoned(ptr1, 96));
+    want_offset += 128 + poison;
+    CHECK_OFFSET;
+    char *ptr4 = aexpand(a, ptr3, 128, 160);
+    EXPECT_EQ(ptr3, ptr4);
+    want_offset += 32;
+    CHECK_OFFSET;
+    EXPECT_FALSE(just_violated_asan());
+
+    EXPECT_MEMEQ(ptr1, ptr3, 48);
+    EXPECT_TRUE(just_violated_asan());
+}

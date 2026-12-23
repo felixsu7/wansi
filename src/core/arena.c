@@ -28,6 +28,7 @@ struct Arena {
 typedef struct Arena Arena;
 
 static const size_t max_align = alignof(max_align_t);
+static const size_t poison_size = ASAN_ENABLED ? max_align : 0;
 size_t align_up(size_t x) {
     if (x % max_align != 0) {
         x += max_align - (x % max_align);
@@ -79,7 +80,6 @@ void *amalloc(Arena *a, size_t n) {
     }
 
     const size_t header_size = align_up(sizeof(Arena));
-    size_t poison_size = ASAN_ENABLED ? max_align : 0;
     void *ptr = (unsigned char *)a + header_size + a->offset;
 
     memory_unpoison(ptr, n);
@@ -88,43 +88,45 @@ void *amalloc(Arena *a, size_t n) {
     return ptr;
 }
 
-// WIP
 void *aexpand(Arena *a, void *ptr, size_t old_size, size_t new_size) {
+    old_size = align_up(old_size);
+    new_size = align_up(new_size);
+    // Perhaps handle cases correctly like old_size = 3 and new_size = 7, both are aligned to the
+    // same value anyways, and old_size < new_size, so we should return the same pointer. TODO.
     if (a == NULL || ptr == NULL || new_size <= old_size) {
         return NULL;
     }
 
     // We want ptr to be actually pointing into the effective memory.
-    void *after_header = (unsigned char *)a + align_up(sizeof(Arena));
-    void *arena_end = (unsigned char *)after_header + a->cap;
-    if ((after_header <= ptr) || (ptr >= arena_end)) {
+    void *data_start = (unsigned char *)a + align_up(sizeof(Arena));
+    void *data_end = (unsigned char *)data_start + a->cap;
+    if ((data_start > ptr) || (ptr >= data_end)) {
         return NULL;
     }
 
-    const size_t old_poison_size = max_align - (old_size % max_align);
-    const size_t ptr_as_offset = (size_t)((unsigned char *)ptr - (unsigned char *)a);
+    const size_t ptr_as_offset = (size_t)((unsigned char *)ptr - (unsigned char *)data_start);
 
-    if ((ptr_as_offset + old_size + old_poison_size) == a->offset) {
-        // If the latest allocation is still the ptr, then we simply add extra to the offset and
+    if ((ptr_as_offset + old_size + poison_size) == a->offset) {
+        // If the latest allocation is still the ptr, then we simply add more to the offset and
         // unpoison accordingly.
-        size_t added_size = new_size - old_size;
-        if ((a->offset + align_up(added_size)) >= a->cap) {
+        size_t growth = new_size - old_size;
+        if ((a->offset + growth - poison_size) >= a->cap) {
             return NULL;
         }
 
-        memory_unpoison((unsigned char *)ptr + old_size, added_size);
-        a->offset += align_up(added_size);
+        memory_unpoison((unsigned char *)ptr + old_size, growth);
+        a->offset += growth;
         return ptr;
     } else {
         // Otherwise, poison the old block and allocate a new block, copying memory.
-        void *new_ptr = amalloc(a, new_size);
-        if (new_ptr == NULL) {
+        void *new_block = amalloc(a, new_size);
+        if (new_block == NULL) {
             return NULL;
         }
 
-        memcpy(new_ptr, ptr, old_size);
+        memcpy(new_block, ptr, old_size);
         memory_poison(ptr, old_size);
-        return new_ptr;
+        return new_block;
     }
 }
 
