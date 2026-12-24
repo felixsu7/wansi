@@ -146,7 +146,7 @@ void arena_free(Arena *a) {
     }
 
     const size_t header_size = align_up(sizeof(Arena));
-    memory_unpoison((unsigned char *)a + header_size, a->cap);
+    memory_poison((unsigned char *)a + header_size, a->cap);
     free(a);
 }
 
