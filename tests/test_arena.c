@@ -1,4 +1,5 @@
 #include "arena.h"
+#include "testing_common.h"
 #include "utest.h"
 #include <assert.h>
 #include <stdalign.h>
@@ -7,33 +8,6 @@
 #include <string.h>
 
 #include "sanitizer/asan_interface.h"
-
-static volatile int asan_violated = 0;
-static const size_t poison = alignof(max_align_t);
-
-static void on_asan_report(const char *report) {
-    (void)report;
-    asan_violated = 1;
-}
-
-static int just_violated_asan(void) {
-    if (asan_violated) {
-        asan_violated = 0;
-        return 1;
-    }
-    return 0;
-}
-
-#define CHECK_OFFSET() EXPECT_EQ(arena_offset(a), want_offset)
-
-#define EXPECT_REGION_POISONED(addr, size) EXPECT_TRUE(__asan_region_is_poisoned(addr, size))
-#define EXPECT_REGION_NOT_POISONED(addr, size) EXPECT_FALSE(__asan_region_is_poisoned(addr, size))
-#define EXPECT_BYTE_POISONED(addr) EXPECT_TRUE(__asan_region_is_poisoned(addr, 1))
-#define EXPECT_BYTE_NOT_POISONED(addr) EXPECT_FALSE(__asan_region_is_poisoned(addr, 1))
-#define EXPECT_NULL(x) EXPECT_EQ(x, NULL)
-#define EXPECT_NOT_NULL(x) EXPECT_NE(x, NULL)
-#define EXPECT_VIOLATION() EXPECT_TRUE(just_violated_asan())
-#define EXPECT_NO_VIOLATION() EXPECT_FALSE(just_violated_asan())
 
 UTEST(arena, allocation) {
     size_t want_offset = 0;
@@ -82,7 +56,7 @@ UTEST(arena, allocation) {
 }
 
 UTEST(arena, poisoning) {
-    __asan_set_error_report_callback(on_asan_report);
+    register_asan_reporting();
     size_t want_offset = 0;
 
     Arena *a = arena_make(128);
@@ -160,6 +134,7 @@ UTEST(arena, poisoning) {
 }
 
 UTEST(arena, aexpand) {
+    register_asan_reporting();
     size_t want_offset = 0;
     Arena *a = arena_make(512);
     char *ptr1 = amalloc(a, 32);
