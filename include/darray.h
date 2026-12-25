@@ -4,7 +4,7 @@
 #include "arena.h"
 
 void *darray_make(Arena *a, size_t element_size, size_t reserve);
-int da_push(Arena *a, void **da, const void *element);
+void *da_push(Arena *a, void *da, const void *element);
 void *da_try_get(void *da, size_t idx);
 int da_remove(void *da, size_t idx, void *out);
 int da_pop(void *da, void *out);

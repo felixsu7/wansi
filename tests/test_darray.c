@@ -21,28 +21,28 @@ UTEST(darray, push) {
 
     int *old_arr = arr;
     val++;
-    da_push(a, (void **)&arr, &val);
+    arr = da_push(a, arr, &val);
     EXPECT_EQ(da_cap(arr), 2);
     EXPECT_EQ(da_len(arr), 1);
     EXPECT_EQ(arr, old_arr);
 
     old_arr = arr;
     val++;
-    da_push(a, (void **)&arr, &val);
+    arr = da_push(a, arr, &val);
     EXPECT_EQ(da_cap(arr), 2);
     EXPECT_EQ(da_len(arr), 2);
     EXPECT_EQ(arr, old_arr);
 
     old_arr = arr;
     val++;
-    da_push(a, (void **)&arr, &val);
+    arr = da_push(a, arr, &val);
     EXPECT_EQ(da_cap(arr), 4);
     EXPECT_EQ(da_len(arr), 3);
     EXPECT_EQ(arr, old_arr);
 
     old_arr = arr;
     val++;
-    da_push(a, (void **)&arr, &val);
+    arr = da_push(a, arr, &val);
     EXPECT_EQ(da_cap(arr), 4);
     EXPECT_EQ(da_len(arr), 4);
     EXPECT_EQ(arr, old_arr);
@@ -51,7 +51,7 @@ UTEST(darray, push) {
 
     old_arr = arr;
     val++;
-    da_push(a, (void **)&arr, &val);
+    arr = da_push(a, arr, &val);
     EXPECT_EQ(da_cap(arr), 8);
     EXPECT_EQ(da_len(arr), 5);
     EXPECT_NE(arr, old_arr);
@@ -77,13 +77,13 @@ UTEST(darray, remove) {
     EXPECT_NOT_NULL(arr);
 
     int val = 0;
-    da_push(a, (void **)&arr, &val);
+    arr = da_push(a, arr, &val);
     val++;
-    da_push(a, (void **)&arr, &val);
+    arr = da_push(a, arr, &val);
     val++;
-    da_push(a, (void **)&arr, &val);
+    arr = da_push(a, arr, &val);
     val++;
-    da_push(a, (void **)&arr, &val);
+    arr = da_push(a, arr, &val);
 
     EXPECT_EQ(arr[0], 0);
     ASSERT_TRUE(da_remove(arr, 0, NULL));

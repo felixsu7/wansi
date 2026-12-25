@@ -46,24 +46,19 @@ void *darray_make(Arena *a, size_t element_size, size_t reserve) {
     return da;
 }
 
-// Why this signature? It avoids having to assign manually the possibly new address of the array and
-// explicitly asks for the pointer to the array itself. Perhaps messy, yeah it is, but this is the
-// best I can do without macros.
-int da_push(Arena *a, void **da_ptr, const void *element) {
-    if (a == NULL || da_ptr == NULL || *da_ptr == NULL || element == NULL) {
-        return 0;
+void *da_push(Arena *a, void *da, const void *element) {
+    if (a == NULL || da == NULL || element == NULL) {
+        return NULL;
     }
 
-    void *da = *da_ptr;
     DArrayHeader *header = da_header(da);
 
     if (header->len >= header->cap) {
         da = da_grow(a, da, header->cap * 2);
         if (da == NULL) {
-            return 0;
+            return NULL;
         }
         header = da_header(da);
-        *da_ptr = da;
     }
 
     void *elem_ptr = (unsigned char *)da + header->len * header->element_size;
@@ -71,7 +66,7 @@ int da_push(Arena *a, void **da_ptr, const void *element) {
     memcpy(elem_ptr, element, header->element_size);
     header->len++;
 
-    return 1;
+    return da;
 }
 
 void *da_try_get(void *da, size_t idx) {
