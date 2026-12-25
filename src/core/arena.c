@@ -61,21 +61,21 @@ void *aexpand(Arena *a, void *ptr, size_t old_size, size_t new_size) {
     old_size = align_up(old_size);
     new_size = align_up(new_size);
 
+    if (a == NULL || ptr == NULL || new_size < old_size) {
+        return NULL;
+    }
     if (old_size == new_size) {
         return ptr;
     }
-    if (a == NULL || ptr == NULL || new_size <= old_size) {
+
+    // We want ptr to be actually pointing into the active memory.
+    void *active_mem_start = (unsigned char *)a + align_up(sizeof(Arena));
+    void *active_mem_end = (unsigned char *)active_mem_start + a->offset - poison_size;
+    if ((active_mem_start > ptr) || (ptr >= active_mem_end)) {
         return NULL;
     }
 
-    // We want ptr to be actually pointing into the effective memory.
-    void *data_start = (unsigned char *)a + align_up(sizeof(Arena));
-    void *data_end = (unsigned char *)data_start + a->cap;
-    if ((data_start > ptr) || (ptr >= data_end)) {
-        return NULL;
-    }
-
-    const size_t ptr_as_offset = (size_t)((unsigned char *)ptr - (unsigned char *)data_start);
+    const size_t ptr_as_offset = (size_t)((unsigned char *)ptr - (unsigned char *)active_mem_start);
 
     if ((ptr_as_offset + old_size + poison_size) == a->offset) {
         // If the latest allocation is still the ptr, then we simply add more to the offset and
@@ -99,6 +99,37 @@ void *aexpand(Arena *a, void *ptr, size_t old_size, size_t new_size) {
         memory_poison(ptr, old_size);
         return new_block;
     }
+}
+
+void *ashrink(Arena *a, void *ptr, size_t old_size, size_t new_size) {
+    old_size = align_up(old_size);
+    new_size = align_up(new_size);
+
+    if (a == NULL || ptr == NULL || new_size > old_size) {
+        return NULL;
+    }
+    if (old_size == new_size) {
+        return ptr;
+    }
+
+    // We want ptr to be actually pointing into the active memory.
+    void *active_mem_start = (unsigned char *)a + align_up(sizeof(Arena));
+    void *active_mem_end = (unsigned char *)active_mem_start + a->offset - poison_size;
+    if ((active_mem_start > ptr) || (ptr >= active_mem_end)) {
+        return NULL;
+    }
+
+    const size_t ptr_as_offset = (size_t)((unsigned char *)ptr - (unsigned char *)active_mem_start);
+    size_t shrink = old_size - new_size;
+
+    memory_poison((unsigned char *)ptr + new_size, shrink);
+
+    // If ptr is still the latest allocation then we can reclaim more effective memory. Otherwise we
+    // can't.
+    if ((ptr_as_offset + old_size + poison_size) == a->offset) {
+        a->offset -= shrink;
+    }
+    return ptr;
 }
 
 void arena_reset(Arena *a) {
