@@ -1,5 +1,9 @@
 #include "memory_common.h"
 
+#ifdef ASAN_ENABLED
+#include <sanitizer/asan_interface.h>
+#endif /* ifdef ASAN_ENABLED */
+
 size_t align_up(size_t x) {
     if (x % max_align != 0) {
         x += max_align - (x % max_align);
@@ -16,8 +20,16 @@ size_t effective_align(size_t n) {
 }
 
 void memory_poison(void *addr, size_t size) {
+#ifdef ASAN_ENABLED
     ASAN_POISON_MEMORY_REGION(addr, size);
+#else
+    (void)0;
+#endif /* ifdef ASAN_ENABLED */
 }
 void memory_unpoison(void *addr, size_t size) {
+#ifdef ASAN_ENABLED
     ASAN_UNPOISON_MEMORY_REGION(addr, size);
+#else
+    (void)0;
+#endif /* ifdef ASAN_ENABLED */
 }
