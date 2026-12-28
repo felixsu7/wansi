@@ -1,8 +1,12 @@
 #include "memory_common.h"
+#include <stdalign.h>
+#include <stddef.h>
 
 #ifdef ASAN_ENABLED
 #include <sanitizer/asan_interface.h>
 #endif /* ifdef ASAN_ENABLED */
+
+static const size_t max_align = alignof(max_align_t);
 
 size_t align_up(size_t x) {
     if (x % max_align != 0) {

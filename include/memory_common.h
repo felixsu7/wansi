@@ -20,8 +20,7 @@
 #define ASAN_ENABLED 0
 #endif
 
-static const size_t max_align = alignof(max_align_t);
-static const size_t poison_size = ASAN_ENABLED ? max_align : 0;
+static const size_t poison_size = ASAN_ENABLED ? alignof(max_align_t) : 0;
 
 // Returns a value that is "aligned to the system's memory" of at least size.
 size_t align_up(size_t size);

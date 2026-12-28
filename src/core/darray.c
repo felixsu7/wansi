@@ -2,30 +2,27 @@
 #include "arena.h"
 #include "memory_common.h"
 #include <assert.h>
+#include <stdalign.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
-struct DynamicArrayHeader {
+struct DynamicArray {
     size_t len;
     size_t cap;
     size_t element_size;
+    alignas(max_align_t) unsigned char data[];
 };
-typedef struct DynamicArrayHeader DynamicArrayHeader;
+typedef struct DynamicArray DynamicArray;
 
-static const size_t darray_header_size =
-    sizeof(DynamicArrayHeader) +
-    // align_up() basically.
-    ((sizeof(DynamicArrayHeader) % max_align != 0)
-         ? (max_align - (sizeof(DynamicArrayHeader) % max_align))
-         : 0);
+static const size_t darray_header_size = offsetof(DynamicArray, data);
 
-static DynamicArrayHeader *da_header(void *da) {
+static DynamicArray *da_header(void *da) {
     return (void *)((unsigned char *)da - darray_header_size);
 }
 
 static size_t da_total_size(void *da, size_t count) {
-    DynamicArrayHeader *header = da_header(da);
+    DynamicArray *header = da_header(da);
     return darray_header_size + count * header->element_size;
 }
 
@@ -35,21 +32,24 @@ void *darray_make(Arena *a, size_t element_size, size_t reserve) {
     }
 
     element_size = effective_align(element_size);
+    if (reserve < 2) {
+        reserve = 2;
+    }
+
     size_t alloc_size = element_size * reserve + darray_header_size;
-    DynamicArrayHeader *header = aalloc(a, alloc_size);
-    if (header == NULL) {
+    DynamicArray *da = aalloc(a, alloc_size);
+    if (da == NULL) {
         return NULL;
     }
 
-    header->len = 0;
-    header->cap = reserve > 2 ? reserve : 2;
-    header->element_size = element_size;
+    da->len = 0;
+    da->cap = reserve;
+    da->element_size = element_size;
 
-    void *da = (unsigned char *)header + darray_header_size;
     // We are not using these memory supposedly yet.
-    memory_poison(da, header->cap * header->len);
+    memory_poison(da->data, da->cap * da->element_size);
 
-    return da;
+    return da->data;
 }
 
 void *darray_push(Arena *a, void *da, const void *element) {
@@ -57,7 +57,7 @@ void *darray_push(Arena *a, void *da, const void *element) {
         return NULL;
     }
 
-    DynamicArrayHeader *header = da_header(da);
+    DynamicArray *header = da_header(da);
 
     if (header->len >= header->cap) {
         da = darray_grow(a, da, header->cap * 2);
@@ -80,7 +80,7 @@ void *darray_get(void *da, size_t idx) {
         return NULL;
     }
 
-    DynamicArrayHeader *header = da_header(da);
+    DynamicArray *header = da_header(da);
 
     if (idx >= header->len) {
         return NULL;
@@ -95,7 +95,7 @@ int darray_remove(void *da, size_t idx, void *out) {
         return 0;
     }
 
-    DynamicArrayHeader *header = da_header(da);
+    DynamicArray *header = da_header(da);
 
     // Shift left the rest of the elements if there is any.
     if (idx != header->len - 1) {
@@ -129,7 +129,7 @@ int darray_remove(void *da, size_t idx, void *out) {
 }
 
 int darray_pop(void *da, void *out) {
-    DynamicArrayHeader *header = da_header(da);
+    DynamicArray *header = da_header(da);
     return darray_remove(da, header->len - 1, out);
 }
 
@@ -138,7 +138,7 @@ void *darray_grow(Arena *a, void *da, size_t new_cap) {
         return NULL;
     }
 
-    DynamicArrayHeader *header = da_header(da);
+    DynamicArray *header = da_header(da);
     if (header->cap >= new_cap) {
         return da;
     }
@@ -166,15 +166,16 @@ void darray_vacuum(Arena *a, void *da) {
         return;
     }
 
-    DynamicArrayHeader *header = da_header(da);
+    DynamicArray *header = da_header(da);
+
     size_t current_da_size = da_total_size(da, header->cap);
     size_t wanted_da_size = da_total_size(da, header->len);
     header = arealloc(a, header, current_da_size, wanted_da_size);
     if (header == NULL) {
         return;
     }
+
     header->cap = header->len;
-    assert(header != NULL);
 }
 
 size_t darray_len(const void *da) {
@@ -182,8 +183,7 @@ size_t darray_len(const void *da) {
         return 0;
     }
 
-    const DynamicArrayHeader *header =
-        (const void *)((const unsigned char *)da - darray_header_size);
+    const DynamicArray *header = (const void *)((const unsigned char *)da - darray_header_size);
 
     return header->len;
 }
@@ -193,8 +193,7 @@ size_t darray_cap(const void *da) {
         return 0;
     }
 
-    const DynamicArrayHeader *header =
-        (const void *)((const unsigned char *)da - darray_header_size);
+    const DynamicArray *header = (const void *)((const unsigned char *)da - darray_header_size);
 
     return header->cap;
 }

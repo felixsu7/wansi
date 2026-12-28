@@ -7,7 +7,7 @@ typedef struct Arena Arena;
 
 // Actually allocates align_up(sizeof(Arena)) + align_up(reserve) bytes of
 // backing memory.
-Arena *arena_make(size_t reserve);
+Arena *arena_make(size_t cap);
 void arena_free(Arena *a);
 void arena_reset(Arena *a);
 size_t arena_len(const Arena *a);

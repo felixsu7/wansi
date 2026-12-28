@@ -2,35 +2,34 @@
 #include "memory_common.h"
 #include "stddef.h"
 #include "stdlib.h"
+#include <stdalign.h>
+#include <stddef.h>
 
 struct Arena {
     size_t cap;
     size_t offset;
+    alignas(max_align_t) unsigned char data[];
 };
 typedef struct Arena Arena;
+static const size_t arena_header_size = offsetof(Arena, data);
 
-static const size_t arena_header_size =
-    sizeof(Arena) +
-    // align_up() basically.
-    ((sizeof(Arena) % max_align != 0) ? (max_align - (sizeof(Arena) % max_align)) : 0);
-
-Arena *arena_make(size_t reserve) {
-    if (reserve == 0) {
+Arena *arena_make(size_t cap) {
+    if (cap == 0) {
         return NULL;
     }
 
     // Effective capacity after alignment.
-    reserve = align_up(reserve);
+    cap = align_up(cap);
 
-    void *buf = malloc(arena_header_size + reserve);
+    unsigned char *buf = malloc(arena_header_size + cap);
     if (buf == NULL) {
         return NULL;
     }
 
-    memory_poison((unsigned char *)buf + arena_header_size, reserve);
+    memory_poison(buf + arena_header_size, cap);
 
-    Arena *a = (Arena *)buf;
-    a->cap = reserve;
+    Arena *a = (void *)buf;
+    a->cap = cap;
     a->offset = 0;
 
     return a;
@@ -47,18 +46,15 @@ void *aalloc(Arena *a, size_t size) {
         return NULL;
     }
 
-    const size_t header_size = align_up(sizeof(Arena));
-    void *ptr = (unsigned char *)a + header_size + a->offset;
-
-    memory_unpoison(ptr, size);
+    void *block = &a->data[a->offset];
+    memory_unpoison(block, size);
     a->offset += size + poison_size;
 
-    return ptr;
+    return block;
 }
 
 static void *internal_arena_grow(Arena *a, void *ptr, size_t old_size, size_t new_size) {
-    size_t ptr_as_offset =
-        (size_t)((unsigned char *)ptr - ((unsigned char *)a + arena_header_size));
+    size_t ptr_as_offset = (size_t)((unsigned char *)ptr - a->data);
 
     if (arena_len(a) == (ptr_as_offset + old_size)) {
         // If this is the latest allocation then we simply move and unpoison accordingly.
@@ -84,8 +80,7 @@ static void *internal_arena_grow(Arena *a, void *ptr, size_t old_size, size_t ne
 }
 
 static void *internal_arena_shrink(Arena *a, void *ptr, size_t old_size, size_t new_size) {
-    size_t ptr_as_offset =
-        (size_t)((unsigned char *)ptr - ((unsigned char *)a + arena_header_size));
+    size_t ptr_as_offset = (size_t)((unsigned char *)ptr - a->data);
 
     // We never need to allocate a new block.
 
@@ -94,7 +89,7 @@ static void *internal_arena_shrink(Arena *a, void *ptr, size_t old_size, size_t 
     memory_poison((unsigned char *)ptr + new_size, shrink);
 
     // Reclaim effective memory if this is the latest allocation.
-    if ((ptr_as_offset + old_size + poison_size) == a->offset) {
+    if (arena_len(a) == (ptr_as_offset + old_size)) {
         a->offset -= shrink;
     }
 
@@ -109,10 +104,13 @@ void *arealloc(Arena *a, void *ptr, size_t old_size, size_t new_size) {
     old_size = align_up(old_size);
     new_size = align_up(new_size);
 
-    void *active_mem_start = (unsigned char *)a + align_up(sizeof(Arena));
-    void *active_mem_end = (unsigned char *)active_mem_start + a->offset - poison_size;
+    void *active_mem_start = a->data;
+    void *active_mem_end = (unsigned char *)active_mem_start + a->cap;
     // Is ptr even valid within the arena?
     if ((active_mem_start > ptr) || (ptr >= active_mem_end)) {
+        return NULL;
+    }
+    if ((size_t)ptr % alignof(max_align_t)) {
         return NULL;
     }
 
@@ -130,8 +128,7 @@ void arena_reset(Arena *a) {
         return;
     }
 
-    const size_t header_size = align_up(sizeof(Arena));
-    memory_poison((unsigned char *)a + header_size, a->cap);
+    memory_poison(a->data, a->cap);
     a->offset = 0;
 }
 
@@ -140,7 +137,7 @@ void arena_free(Arena *a) {
         return;
     }
 
-    memory_poison((unsigned char *)a, arena_header_size + a->cap);
+    memory_poison(a, arena_header_size + a->cap);
     free(a);
 }
 
